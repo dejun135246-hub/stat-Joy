@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 
 import 'core/models/player_profile.dart';
 import 'core/network/auth_service_factory.dart';
+import 'core/network/party_room_service_factory.dart';
 import 'core/services/auth_service.dart';
 import 'features/auth/auth_page.dart';
 import 'features/characters/chibi_mascot.dart';
+import 'features/party_rooms/pages/party_room_list_page.dart';
+import 'features/party_rooms/services/party_room_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,15 +42,23 @@ class StarJoyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: StarJoyShell(authService: createAuthService()),
+      home: StarJoyShell(
+        authService: createAuthService(),
+        partyRoomService: createPartyRoomService(),
+      ),
     );
   }
 }
 
 class StarJoyShell extends StatefulWidget {
-  const StarJoyShell({required this.authService, super.key});
+  const StarJoyShell({
+    required this.authService,
+    required this.partyRoomService,
+    super.key,
+  });
 
   final AuthService? authService;
+  final PartyRoomService? partyRoomService;
 
   @override
   State<StarJoyShell> createState() => _StarJoyShellState();
@@ -64,7 +75,7 @@ class _StarJoyShellState extends State<StarJoyShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       HomePage(onNavigate: _goTo),
-      PartyPage(onNavigate: _goTo),
+      PartyPage(onNavigate: _goTo, service: widget.partyRoomService),
       const GamesPage(),
       const SocialPage(),
       ProfilePage(authService: widget.authService),
@@ -263,9 +274,14 @@ class HomePage extends StatelessWidget {
 }
 
 class PartyPage extends StatelessWidget {
-  const PartyPage({required this.onNavigate, super.key});
+  const PartyPage({
+    required this.onNavigate,
+    required this.service,
+    super.key,
+  });
 
   final ValueChanged<int> onNavigate;
+  final PartyRoomService? service;
 
   @override
   Widget build(BuildContext context) {
@@ -282,7 +298,11 @@ class PartyPage extends StatelessWidget {
           color: const Color(0xFF7657D5),
           title: '熱門語音房',
           description: '房間列表、席位、主持與即時語音服務將在後續接入。',
-          onTap: () => _comingSoon(context, '熱門語音房'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PartyRoomListPage(service: service),
+            ),
+          ),
         ),
         _InfoCard(
           icon: Icons.group_add_rounded,
