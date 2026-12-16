@@ -65,8 +65,15 @@ class ApiClient {
         var message = '伺服器暫時無法處理請求';
         try {
           final decoded = jsonDecode(responseText);
-          if (decoded is Map<String, dynamic> && decoded['message'] is String) {
-            message = decoded['message'] as String;
+          if (decoded is Map<String, dynamic>) {
+            if (decoded['message'] is String) {
+              message = decoded['message'] as String;
+            } else if (decoded['error'] is Map<String, dynamic>) {
+              final error = decoded['error'] as Map<String, dynamic>;
+              if (error['message'] is String) {
+                message = error['message'] as String;
+              }
+            }
           }
         } on FormatException {
           // Keep the safe generic message for non-JSON error responses.
