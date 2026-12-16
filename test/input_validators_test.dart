@@ -24,7 +24,7 @@ void main() {
     test('enforces the display name length', () {
       expect(InputValidators.displayName('A'), isNotNull);
       expect(InputValidators.displayName('星樂玩家'), isNull);
-      expect(InputValidators.displayName('A' * 25), isNotNull);
+      expect(InputValidators.displayName(List.filled(25, 'A').join()), isNotNull);
     });
   });
 }
