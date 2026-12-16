@@ -2,6 +2,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'core/models/player_profile.dart';
+import 'core/network/auth_service_factory.dart';
+import 'core/services/auth_service.dart';
+import 'features/auth/auth_page.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const StarJoyApp());
@@ -33,13 +38,15 @@ class StarJoyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const StarJoyShell(),
+      home: StarJoyShell(authService: createAuthService()),
     );
   }
 }
 
 class StarJoyShell extends StatefulWidget {
-  const StarJoyShell({super.key});
+  const StarJoyShell({required this.authService, super.key});
+
+  final AuthService? authService;
 
   @override
   State<StarJoyShell> createState() => _StarJoyShellState();
@@ -59,7 +66,7 @@ class _StarJoyShellState extends State<StarJoyShell> {
       PartyPage(onNavigate: _goTo),
       const GamesPage(),
       const SocialPage(),
-      const ProfilePage(),
+      ProfilePage(authService: widget.authService),
     ];
 
     return Scaffold(
@@ -352,42 +359,121 @@ class SocialPage extends StatelessWidget {
   }
 }
 
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({required this.authService, super.key});
+
+  final AuthService? authService;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  PlayerProfile? _profile;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final service = widget.authService;
+    if (service == null) return;
+    try {
+      final session = await service.restoreSession();
+      if (session == null) return;
+      final profile = await service.fetchCurrentProfile();
+      if (mounted) setState(() => _profile = profile);
+    } catch (_) {}
+  }
+
+  Future<void> _openAuth() async {
+    final profile = await Navigator.of(context).push<PlayerProfile>(
+      MaterialPageRoute(builder: (_) => AuthPage(authService: widget.authService)),
+    );
+    if (profile != null && mounted) setState(() => _profile = profile);
+  }
+
+  Future<void> _signOut() async {
+    final service = widget.authService;
+    if (service == null) return;
+    setState(() => _loading = true);
+    try {
+      await service.signOut();
+      if (mounted) setState(() => _profile = null);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('登出遇到連線問題，請稍後再試。')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final profile = _profile;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const _SectionTitle(title: '我的 StarJoy', subtitle: '帳號、資產與個人設定'),
         const SizedBox(height: 12),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                  child: const Icon(Icons.person_rounded, size: 30),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('訪客玩家', style: TextStyle(fontWeight: FontWeight.w800)),
-                      SizedBox(height: 4),
-                      Text('正式帳號系統尚未接入'),
-                    ],
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: profile == null ? _openAuth : null,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                    child: const Icon(Icons.person_rounded, size: 30),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(profile?.displayName ?? '訪客玩家',
+                            style: const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text(profile == null ? '登入或建立 StarJoy 帳號' : 'Lv.${profile.level} · StarJoy 玩家'),
+                      ],
+                    ),
+                  ),
+                  if (_loading)
+                    const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  else
+                    Icon(profile == null ? Icons.chevron_right_rounded : Icons.verified_user_outlined),
+                ],
+              ),
             ),
           ),
         ),
+        if (profile == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FilledButton.icon(
+              onPressed: widget.authService == null ? null : _openAuth,
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('登入／註冊'),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : _signOut,
+              icon: const Icon(Icons.logout_rounded),
+              label: const Text('登出'),
+            ),
+          ),
         _InfoCard(
           icon: Icons.account_balance_wallet_rounded,
           color: const Color(0xFFDA9A42),
