@@ -36,6 +36,10 @@ npm run dev
 - `POST /v1/auth/logout` — Bearer access token
 - `GET /v1/me` — Bearer access token
 
+## 社交資料庫基礎
+
+`002_social.sql` 已建立好友邀請／好友關係、封鎖名單、一對一／群組對話成員、訊息及安全檢舉資料表。這些是資料結構，不代表對應 API 或即時推送已完成；所有訊息讀寫必須在 API 層驗證對話成員資格，並檢查雙向封鎖狀態。
+
 註冊與登入成功會回傳 `user_id`、`access_token`、`refresh_token` 及 access token 的 `expires_at`。
 
 ## 安全注意事項
