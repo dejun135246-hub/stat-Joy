@@ -25,7 +25,9 @@ jobs:
           cache: true
 
       - name: Generate Android platform files
-        run: flutter create --platforms=android --org com.starjoy.app --project-name starjoy .
+        run: |
+          flutter create --platforms=android --org com.starjoy.app --project-name starjoy .
+          sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         run: flutter pub get
