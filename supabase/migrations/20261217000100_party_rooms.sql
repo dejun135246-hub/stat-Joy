@@ -51,16 +51,29 @@ using (
   )
 );
 
+-- SECURITY DEFINER avoids recursive evaluation of the membership table's RLS policy.
+create or replace function public.is_party_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1
+    from public.party_room_members m
+    where m.room_id = p_room_id
+      and m.user_id = (select auth.uid())
+  );
+$;
+
+revoke all on function public.is_party_room_member(uuid) from public;
+grant execute on function public.is_party_room_member(uuid) to authenticated;
+
 drop policy if exists "Room roster visible to room members" on public.party_room_members;
 create policy "Room roster visible to room members"
 on public.party_room_members for select to authenticated
-using (
-  exists (
-    select 1 from public.party_room_members mine
-    where mine.room_id = party_room_members.room_id
-      and mine.user_id = (select auth.uid())
-  )
-);
+using (public.is_party_room_member(room_id));
 
 -- No client-side policies are granted on party_room_secrets.
 -- All writes and password checks go through the RPCs below.
