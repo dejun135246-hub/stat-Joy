@@ -113,7 +113,7 @@ class RestAuthService implements AuthService {
           '/v1/auth/refresh',
           body: {'refresh_token': refreshToken},
         );
-        return _saveSession(refreshed);
+        return await _saveSession(refreshed);
       } on ApiException {
         await _sessionStore.clear();
         return null;
