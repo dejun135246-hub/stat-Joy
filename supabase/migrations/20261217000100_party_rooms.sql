@@ -57,7 +57,8 @@ on public.party_room_members for select to authenticated
 using (
   exists (
     select 1 from public.party_room_members mine
-    where mine.room_id = room_id and mine.user_id = (select auth.uid())
+    where mine.room_id = party_room_members.room_id
+      and mine.user_id = (select auth.uid())
   )
 );
 
