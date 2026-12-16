@@ -60,6 +60,11 @@ async function authenticate(request: FastifyRequest): Promise<AuthClaims | null>
   try {
     const { payload } = await jwtVerify(header.slice(7), jwtKey, { algorithms: ['HS256'] });
     if (typeof payload.sub !== 'string' || typeof payload.sid !== 'string') return null;
+    const active = await pool.query(
+      'SELECT id FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()',
+      [payload.sid, payload.sub],
+    );
+    if (active.rowCount !== 1) return null;
     return { userId: payload.sub, sessionId: payload.sid };
   } catch {
     return null;
