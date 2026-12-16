@@ -2,6 +2,7 @@
 // Keep the same proportions, palette, and facial language across app surfaces.
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 enum ChibiKind { girl, boy, star }
