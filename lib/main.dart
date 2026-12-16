@@ -6,6 +6,7 @@ import 'core/models/player_profile.dart';
 import 'core/network/auth_service_factory.dart';
 import 'core/services/auth_service.dart';
 import 'features/auth/auth_page.dart';
+import 'features/characters/chibi_mascot.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -161,36 +162,44 @@ class HomePage extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(24),
           ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: const Row(
             children: [
-              Text(
-                '把歡樂，連結在一起',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '把歡樂，連結在一起',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      '走進派對、認識朋友，發現每天的新樂趣。',
+                      style: TextStyle(color: Colors.white, height: 1.5),
+                    ),
+                    SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Icon(Icons.stars_rounded, color: Colors.white),
+                        SizedBox(width: 6),
+                        Text(
+                          'StarJoy 星樂派對',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: 8),
-              Text(
-                '走進派對、認識朋友，發現每天的新樂趣。',
-                style: TextStyle(color: Colors.white, height: 1.5),
-              ),
-              SizedBox(height: 18),
-              Row(
-                children: [
-                  Icon(Icons.stars_rounded, color: Colors.white),
-                  SizedBox(width: 6),
-                  Text(
-                    'StarJoy 星樂派對',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+              SizedBox(width: 6),
+              ChibiMascot(kind: ChibiKind.girl, size: 92),
             ],
           ),
         ),
