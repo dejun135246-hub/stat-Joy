@@ -103,7 +103,8 @@ class RestAuthService implements AuthService {
         refreshToken: refreshToken,
       );
     } on ApiException catch (error) {
-      if (error.statusCode != 401 || refreshToken == null || refreshToken.isEmpty) {
+      if (error.statusCode != 401) rethrow;
+      if (refreshToken == null || refreshToken.isEmpty) {
         await _sessionStore.clear();
         return null;
       }
