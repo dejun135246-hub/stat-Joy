@@ -45,7 +45,7 @@ class RestAuthService implements AuthService {
     return _saveSession(data);
   }
 
-  AuthSession _saveSession(Map<String, dynamic> data) {
+  Future<AuthSession> _saveSession(Map<String, dynamic> data) async {
     final accessToken = data['access_token'];
     final userId = data['user_id'];
     if (accessToken is! String || accessToken.isEmpty ||
@@ -59,26 +59,15 @@ class RestAuthService implements AuthService {
         ? DateTime.tryParse(expiresAtValue)
         : null;
 
-    // The session is returned only after credentials are stored.
-    return _persistAndReturn(
-      userId: userId,
+    final normalizedRefreshToken = refreshToken is String ? refreshToken : null;
+    await _sessionStore.save(
       accessToken: accessToken,
-      refreshToken: refreshToken is String ? refreshToken : null,
-      expiresAt: expiresAt,
+      refreshToken: normalizedRefreshToken,
     );
-  }
-
-  AuthSession _persistAndReturn({
-    required String userId,
-    required String accessToken,
-    required String? refreshToken,
-    required DateTime? expiresAt,
-  }) {
-    // Session persistence is completed by the async wrapper below.
     return AuthSession(
       userId: userId,
       accessToken: accessToken,
-      refreshToken: refreshToken,
+      refreshToken: normalizedRefreshToken,
       expiresAt: expiresAt,
     );
   }
@@ -99,8 +88,36 @@ class RestAuthService implements AuthService {
   Future<AuthSession?> restoreSession() async {
     final token = await _sessionStore.readAccessToken();
     if (token == null || token.isEmpty) return null;
-    // The backend must validate the stored token before protected data is used.
-    return null;
+    final refreshToken = await _sessionStore.readRefreshToken();
+    try {
+      final data = await _apiClient.get('/v1/me', accessToken: token);
+      final profile = data['profile'];
+      final userId = data['user_id'] ??
+          (profile is Map<String, dynamic> ? profile['id'] : null);
+      if (userId is! String || userId.isEmpty) {
+        throw const AuthFailure('登入狀態驗證回應不完整', code: 'invalid_response');
+      }
+      return AuthSession(
+        userId: userId,
+        accessToken: token,
+        refreshToken: refreshToken,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 401 || refreshToken == null || refreshToken.isEmpty) {
+        await _sessionStore.clear();
+        return null;
+      }
+      try {
+        final refreshed = await _apiClient.post(
+          '/v1/auth/refresh',
+          body: {'refresh_token': refreshToken},
+        );
+        return _saveSession(refreshed);
+      } on ApiException {
+        await _sessionStore.clear();
+        return null;
+      }
+    }
   }
 
   @override
