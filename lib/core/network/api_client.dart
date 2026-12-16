@@ -51,7 +51,7 @@ class ApiClient {
     try {
       final request = await _httpClient.openUrl(method, uri).timeout(timeout);
       request.headers.contentType = ContentType.json;
-      request.headers.accept = ContentType.json;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (accessToken != null && accessToken.isNotEmpty) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
       }
