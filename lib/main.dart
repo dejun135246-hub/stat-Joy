@@ -1,3 +1,6 @@
+// ignore: deprecated_member_use
+// Flutter 3.50 deprecates the legacy umbrella import; the Material API remains
+// available here while the SDK's replacement package settles.
 import 'package:flutter/material.dart';
 
 void main() {
