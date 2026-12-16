@@ -50,7 +50,7 @@ async function issueAccessToken(userId: string, sessionId: string): Promise<stri
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
     .setIssuedAt()
-    .setExpirationTime(env.ACCESS_TOKEN_TTL_SECONDS)
+    .setExpirationTime(Math.floor(Date.now() / 1000) + env.ACCESS_TOKEN_TTL_SECONDS)
     .sign(jwtKey);
 }
 
@@ -66,7 +66,7 @@ async function authenticate(request: FastifyRequest): Promise<AuthClaims | null>
   }
 }
 
-async function createSession(userId: string, userAgent?: string) {
+function getUserAgent(request: FastifyRequest): string | undefined {\n  const value = request.headers['user-agent'];\n  return typeof value === 'string' ? value : undefined;\n}\n\nasync function createSession(userId: string, userAgent?: string) {
   const refreshToken = randomBytes(48).toString('base64url');
   const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
   const result = await pool.query<{ id: string }>(
@@ -106,7 +106,7 @@ app.post('/v1/auth/register', async (request, reply) => {
       [userId, 'auth.register', userId],
     );
     await client.query('COMMIT');
-    const session = await createSession(userId, request.headers['user-agent']);
+    const session = await createSession(userId, getUserAgent(request));
     return reply.code(201).send(session);
   } catch (error) {
     await client.query('ROLLBACK');
@@ -159,7 +159,7 @@ app.post('/v1/auth/refresh', async (request, reply) => {
     const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
     const next = await client.query<{ id: string }>(
       'INSERT INTO sessions (user_id, refresh_token_hash, expires_at, user_agent) VALUES ($1, $2, $3, $4) RETURNING id',
-      [session.user_id, hashToken(nextToken), expiresAt, request.headers['user-agent']?.slice(0, 500) ?? null],
+      [session.user_id, hashToken(nextToken), expiresAt, getUserAgent(request)?.slice(0, 500) ?? null],
     );
     await client.query('COMMIT');
     const sessionId = next.rows[0]!.id;
@@ -192,7 +192,7 @@ app.get('/v1/me', async (request, reply) => {
   const claims = await authenticate(request);
   if (!claims) return reply.code(401).send({ message: '登入狀態已失效' });
   const result = await pool.query(
-    `SELECT u.id AS user_id, p.id, p.display_name, p.avatar_url, p.bio, p.level, p.is_verified
+    `SELECT u.id AS user_id, p.user_id AS id, p.display_name, p.avatar_url, p.bio, p.level, p.is_verified
        FROM users u JOIN player_profiles p ON p.user_id = u.id
       WHERE u.id = $1 AND u.status = 'active'`,
     [claims.userId],
