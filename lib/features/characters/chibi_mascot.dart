@@ -45,13 +45,13 @@ class _ChibiPainter extends CustomPainter {
   }
 
   void _paintPerson(Canvas canvas, bool girl) {
-    final skin = const Color(0xFFFFD9C8);
-    final outline = const Color(0xFF493B69);
+    const skin = Color(0xFFFFD9C8);
+    const outline = Color(0xFF493B69);
     final hair = girl ? const Color(0xFF573B83) : const Color(0xFF344A79);
     final outfit = girl ? const Color(0xFFFF91BD) : const Color(0xFF79B8F4);
 
     // Soft ground shadow and small body: intentionally flat 2D illustration.
-    canvas.drawOval(Rect.fromLTWH(25, 101, 70, 12),
+    canvas.drawOval(const Rect.fromLTWH(25, 101, 70, 12),
         Paint()..color = const Color(0x223D2C69));
     final body = Paint()..color = outfit;
     canvas.drawRRect(
