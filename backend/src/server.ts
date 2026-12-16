@@ -219,6 +219,127 @@ app.get('/v1/me', async (request, reply) => {
   } };
 });
 
+
+const friendRequestSchema = z.object({ target_user_id: z.string().uuid() });
+
+app.get('/v1/friends', async (request, reply) => {
+  const claims = await authenticate(request);
+  if (!claims) return reply.code(401).send({ message: '請先登入' });
+  const result = await pool.query(
+    `SELECT u.id AS user_id, p.display_name, p.avatar_url, p.level, f.created_at AS friends_since
+       FROM friendships f
+       JOIN users u ON u.id = CASE WHEN f.user_low_id = $1 THEN f.user_high_id ELSE f.user_low_id END
+       JOIN player_profiles p ON p.user_id = u.id
+      WHERE (f.user_low_id = $1 OR f.user_high_id = $1) AND u.status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+              OR (b.blocker_id = u.id AND b.blocked_id = $1)
+        )
+      ORDER BY p.display_name ASC`,
+    [claims.userId],
+  );
+  return { friends: result.rows };
+});
+
+app.get('/v1/friend-requests/incoming', async (request, reply) => {
+  const claims = await authenticate(request);
+  if (!claims) return reply.code(401).send({ message: '請先登入' });
+  const result = await pool.query(
+    `SELECT r.id, r.created_at, u.id AS requester_id, p.display_name, p.avatar_url, p.level
+       FROM friend_requests r
+       JOIN users u ON u.id = r.requester_id
+       JOIN player_profiles p ON p.user_id = u.id
+      WHERE r.addressee_id = $1 AND r.status = 'pending' AND u.status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+              OR (b.blocker_id = u.id AND b.blocked_id = $1)
+        )
+      ORDER BY r.created_at DESC LIMIT 100`,
+    [claims.userId],
+  );
+  return { requests: result.rows };
+});
+
+app.post('/v1/friend-requests', { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } }, async (request, reply) => {
+  const claims = await authenticate(request);
+  if (!claims) return reply.code(401).send({ message: '請先登入' });
+  const parsed = friendRequestSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: '好友資料格式不正確' });
+  const targetId = parsed.data.target_user_id;
+  if (targetId === claims.userId) return reply.code(400).send({ message: '不能將自己加入好友' });
+  const target = await pool.query("SELECT id FROM users WHERE id = $1 AND status = 'active'", [targetId]);
+  if (!target.rowCount) return reply.code(404).send({ message: '找不到此玩家' });
+  const blocked = await pool.query(
+    'SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1',
+    [claims.userId, targetId],
+  );
+  if (blocked.rowCount) return reply.code(403).send({ message: '目前無法向此玩家發送好友邀請' });
+  const friendship = await pool.query(
+    'SELECT 1 FROM friendships WHERE user_low_id = LEAST($1::uuid, $2::uuid) AND user_high_id = GREATEST($1::uuid, $2::uuid)',
+    [claims.userId, targetId],
+  );
+  if (friendship.rowCount) return reply.code(409).send({ message: '你們已經是好友' });
+  try {
+    const result = await pool.query(
+      "INSERT INTO friend_requests (requester_id, addressee_id) VALUES ($1, $2) RETURNING id, status, created_at",
+      [claims.userId, targetId],
+    );
+    return reply.code(201).send({ request: result.rows[0] });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+      return reply.code(409).send({ message: '你們之間已有待處理的好友邀請' });
+    }
+    throw error;
+  }
+});
+
+app.post('/v1/friend-requests/:requestId/accept', async (request, reply) => {
+  const claims = await authenticate(request);
+  if (!claims) return reply.code(401).send({ message: '請先登入' });
+  const params = z.object({ requestId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ message: '好友邀請編號不正確' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query<{ id: string; requester_id: string }>(
+      "SELECT id, requester_id FROM friend_requests WHERE id = $1 AND addressee_id = $2 AND status = 'pending' FOR UPDATE",
+      [params.data.requestId, claims.userId],
+    );
+    const invitation = found.rows[0];
+    if (!invitation) {
+      await client.query('ROLLBACK');
+      return reply.code(404).send({ message: '找不到待處理的好友邀請' });
+    }
+    const blocked = await client.query(
+      'SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1',
+      [claims.userId, invitation.requester_id],
+    );
+    if (blocked.rowCount) {
+      await client.query('ROLLBACK');
+      return reply.code(403).send({ message: '目前無法接受此好友邀請' });
+    }
+    await client.query(
+      'INSERT INTO friendships (user_low_id, user_high_id) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid)) ON CONFLICT DO NOTHING',
+      [claims.userId, invitation.requester_id],
+    );
+    await client.query("UPDATE friend_requests SET status = 'accepted', updated_at = now() WHERE id = $1", [invitation.id]);
+    await client.query(
+      'INSERT INTO audit_events (actor_user_id, action, target_id) VALUES ($1, $2, $3)',
+      [claims.userId, 'social.friend.accept', invitation.requester_id],
+    );
+    await client.query('COMMIT');
+    return { status: 'accepted', friend_user_id: invitation.requester_id };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    request.log.error({ err: error }, 'friend request acceptance failed');
+    return reply.code(500).send({ message: '目前無法接受好友邀請' });
+  } finally {
+    client.release();
+  }
+});
+
 app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: '找不到此 API' }));
 app.setErrorHandler((error, request, reply) => {
   request.log.error({ err: error }, 'unhandled request error');
