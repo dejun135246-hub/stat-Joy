@@ -66,7 +66,12 @@ async function authenticate(request: FastifyRequest): Promise<AuthClaims | null>
   }
 }
 
-function getUserAgent(request: FastifyRequest): string | undefined {\n  const value = request.headers['user-agent'];\n  return typeof value === 'string' ? value : undefined;\n}\n\nasync function createSession(userId: string, userAgent?: string) {
+function getUserAgent(request: FastifyRequest): string | undefined {
+  const value = request.headers['user-agent'];
+  return typeof value === 'string' ? value : undefined;
+}
+
+async function createSession(userId: string, userAgent?: string) {
   const refreshToken = randomBytes(48).toString('base64url');
   const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
   const result = await pool.query<{ id: string }>(
