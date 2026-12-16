@@ -94,7 +94,7 @@ async function createSession(userId: string, userAgent?: string) {
 
 app.get('/health', async () => ({ status: 'ok', service: 'starjoy-api' }));
 
-app.post('/v1/auth/register', async (request, reply) => {
+app.post('/v1/auth/register', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request, reply) => {
   const parsed = registerSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ message: '註冊資料格式不正確' });
   const account = parsed.data.account.toLowerCase();
@@ -130,7 +130,7 @@ app.post('/v1/auth/register', async (request, reply) => {
   }
 });
 
-app.post('/v1/auth/login', async (request, reply) => {
+app.post('/v1/auth/login', { config: { rateLimit: { max: 8, timeWindow: '15 minutes' } } }, async (request, reply) => {
   const parsed = loginSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ message: '登入資料格式不正確' });
   const result = await pool.query<{
@@ -147,7 +147,7 @@ app.post('/v1/auth/login', async (request, reply) => {
   return createSession(user.id, request.headers['user-agent']);
 });
 
-app.post('/v1/auth/refresh', async (request, reply) => {
+app.post('/v1/auth/refresh', { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } }, async (request, reply) => {
   const parsed = refreshSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ message: '更新憑證格式不正確' });
   const client = await pool.connect();
