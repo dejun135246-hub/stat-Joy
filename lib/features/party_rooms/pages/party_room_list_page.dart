@@ -1,3 +1,5 @@
+// Flutter 3.50 deprecates the legacy umbrella import; keep the stable Material API.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/party_room.dart';
