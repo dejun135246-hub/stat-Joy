@@ -125,3 +125,38 @@
 ## 即時語音的界線
 
 以上 API 只負責房間狀態與成員管理，**不會傳輸語音**。即時語音還需要獨立的 WebRTC/SFU 媒體服務、短效房間憑證、麥克風權限、斷線重連及實機測試。不得把「加入房間成功」當成「語音已可通話」。
+
+## 後端架構決策（整合基準）
+
+目前專案同時存在 App 使用的 REST API 契約，以及依賴 Supabase Auth/RLS 的資料庫 migration。為避免兩套身分與資料來源分裂，建議採用以下單一架構作為實作基準：
+
+- **Android App → 自建 REST API → Supabase Auth/Postgres**。App 只呼叫 REST API；Supabase Postgres 是房間與成員狀態的唯一資料來源。
+- REST API 是薄型 BFF／適配層，負責驗證請求、轉換 API JSON、錯誤映射、速率限制與稽核，不另建一份房間資料庫。
+- App 登入取得的 Supabase access token 必須由 REST API 驗證。呼叫 Supabase 資料庫時，應以該使用者的 JWT 身分執行需要 `auth.uid()` 的查詢／RPC，讓 RLS 與 RPC 的使用者身分一致。不可把 App 傳入的 user_id 當成身分，也不可用 service-role 權限繞過使用者授權來執行一般玩家操作。
+- Supabase service-role key（若管理工作確實需要）只能留在伺服器端，絕不可放進 Flutter App；一般房間操作不應依賴 service-role 權限。
+- WebRTC/SFU 媒體服務是獨立子系統；房間資料庫只管理房間、成員與權限，不承載音訊。
+
+### REST 端點與現有 SQL 的對應
+
+| REST API | Supabase 實作責任 |
+|---|---|
+| `GET /v1/party-rooms` | 以使用者 JWT 查詢符合 RLS 的公開開放房間；額外聚合成員數與房主公開顯示名稱 |
+| `POST /v1/party-rooms` | 呼叫 `create_party_room(name, capacity, is_public, password)`；RPC 回傳 room UUID，REST 層再組成 `room`、`my_seat`、`my_role` |
+| `POST /v1/party-rooms/{id}/join` | 呼叫 `join_party_room(room_id, password)`；RPC 回傳座位號，REST 層補上 room_id 與 member role |
+| `POST /v1/party-rooms/{id}/leave` | 呼叫 `leave_party_room(room_id)`；成功後回傳 `{ "ok": true }` |
+| `GET /v1/party-rooms/{id}` | 以使用者 JWT 查詢房間與受 RLS 保護的成員名單 |
+
+REST 層應把 SQL/RPC 的已知錯誤轉成契約中的 HTTP 狀態碼與 `error.code`，不得把資料庫原始錯誤、密碼雜湊或內部憑證回傳給 App。
+
+### 實作前必須補齊的資料契約缺口
+
+1. **房主顯示名稱**：目前 migration 的房間資料只保存 `owner_id`，沒有定義玩家公開個人資料表或 `display_name` 來源。列表 API 的 `owner.display_name` 在確定資料來源前不可假造；應先決定採用既有 profiles 表或新增受 RLS 保護的公開資料表。
+2. **成員人數**：migration 沒有 `member_count` 欄位；REST 層必須由成員資料安全聚合，不能相信客戶端回報。
+3. **容量限制**：SQL 限制為 2–12 席。REST 層與 Flutter 驗證應一致採用 2–12，並由資料庫作最後防線。
+4. **私人房讀取**：現有房間 SELECT policy 允許房主／成員讀取自己的房間，公開房只允許讀取 open 狀態；REST 層不得擴大可見範圍，也不可透過錯誤訊息洩漏私人房是否存在。
+5. **交易與併發**：加入必須由既有 `join_party_room` RPC 的房間列鎖定與唯一座位約束保證；不要在 REST 層先查人數再自行分配座位。
+
+### 目前狀態與部署界線
+
+上述是供後端實作採用的整合決策與映射規格，**不是已部署的 REST server，也不是已連線的 Supabase 專案**。目前 repository 尚未提供可確認的 REST server 程式、Supabase 專案 URL／公開 anon 設定、已套用 migration 的部署紀錄或端到端測試。取得並安全設定這些環境後，才能實作與驗證真正的後端橋接。不得把任何 Supabase service-role secret 放進 repository 或聊天內容。
+
