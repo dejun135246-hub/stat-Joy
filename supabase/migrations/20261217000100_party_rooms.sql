@@ -58,14 +58,14 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1
     from public.party_room_members m
     where m.room_id = p_room_id
       and m.user_id = (select auth.uid())
   );
-$;
+$$;
 
 revoke all on function public.is_party_room_member(uuid) from public;
 grant execute on function public.is_party_room_member(uuid) to authenticated;
