@@ -70,7 +70,8 @@ void main() {
       );
     });
 
-    test('rejects private rooms without a sufficiently long password', () async {
+    test('rejects private rooms without a sufficiently long password',
+        () async {
       final service = PartyRoomService(
         apiClient: apiClient,
         accessTokenProvider: () async => 'server-issued-token',
@@ -82,6 +83,38 @@ void main() {
           capacity: 8,
           isPublic: false,
           password: '123',
+        ),
+        throwsA(isA<PartyRoomFailure>()),
+      );
+    });
+
+    test('rejects room capacity above the database maximum', () async {
+      final service = PartyRoomService(
+        apiClient: apiClient,
+        accessTokenProvider: () async => 'server-issued-token',
+      );
+
+      await expectLater(
+        service.createRoom(
+          name: '超大型房',
+          capacity: 13,
+          isPublic: true,
+        ),
+        throwsA(isA<PartyRoomFailure>()),
+      );
+    });
+
+    test('rejects room names longer than the database maximum', () async {
+      final service = PartyRoomService(
+        apiClient: apiClient,
+        accessTokenProvider: () async => 'server-issued-token',
+      );
+
+      await expectLater(
+        service.createRoom(
+          name: '星' * 41,
+          capacity: 8,
+          isPublic: true,
         ),
         throwsA(isA<PartyRoomFailure>()),
       );
