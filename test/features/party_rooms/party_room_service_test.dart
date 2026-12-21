@@ -112,7 +112,7 @@ void main() {
 
       await expectLater(
         service.createRoom(
-          name: '星' * 41,
+          name: List<String>.filled(41, '星').join(),
           capacity: 8,
           isPublic: true,
         ),
