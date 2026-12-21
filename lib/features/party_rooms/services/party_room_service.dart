@@ -48,11 +48,11 @@ class PartyRoomService {
     String? password,
   }) async {
     final normalizedName = name.trim();
-    if (normalizedName.isEmpty) {
-      throw const PartyRoomFailure('請輸入房間名稱。');
+    if (normalizedName.isEmpty || normalizedName.length > 40) {
+      throw const PartyRoomFailure('房間名稱必須介於 1 到 40 個字元。');
     }
-    if (capacity < 2) {
-      throw const PartyRoomFailure('房間至少需要 2 個席位。');
+    if (capacity < 2 || capacity > 12) {
+      throw const PartyRoomFailure('房間席位必須介於 2 到 12 人。');
     }
     if (!isPublic && (password == null || password.length < 4)) {
       throw const PartyRoomFailure('私人房密碼至少需要 4 個字元。');
