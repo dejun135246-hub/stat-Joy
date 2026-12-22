@@ -57,7 +57,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select exists (
     select 1
@@ -87,7 +87,7 @@ create or replace function public.create_party_room(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
@@ -132,7 +132,7 @@ create or replace function public.join_party_room(
 returns integer
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
@@ -191,7 +191,7 @@ create or replace function public.leave_party_room(p_room_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
