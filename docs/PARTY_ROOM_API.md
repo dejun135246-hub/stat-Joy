@@ -160,3 +160,16 @@ REST 層應把 SQL/RPC 的已知錯誤轉成契約中的 HTTP 狀態碼與 `erro
 
 上述是供後端實作採用的整合決策與映射規格，**不是已部署的 REST server，也不是已連線的 Supabase 專案**。目前 repository 尚未提供可確認的 REST server 程式、Supabase 專案 URL／公開 anon 設定、已套用 migration 的部署紀錄或端到端測試。取得並安全設定這些環境後，才能實作與驗證真正的後端橋接。不得把任何 Supabase service-role secret 放進 repository 或聊天內容。
 
+
+
+## 實作架構決策（2026-12-23）
+
+檢查現有程式後確認：目前 `backend/src/server.ts` 的登入系統自行管理 `users`/`sessions` 並簽發 HS256 JWT；它不是 Supabase Auth token。因此原先 Supabase migration 中的 `auth.users`、`auth.uid()` 不會自動識別目前 REST API 的使用者。
+
+現階段語音房的唯一實作資料來源定為 REST API 使用的 PostgreSQL：
+- `backend/migrations/003_party_rooms.sql` 使用現有 `users` 外鍵建立房間、密碼雜湊與成員資料表。
+- REST API 驗證自有 JWT/session 後，以 `claims.userId` 作為資料庫操作身分。
+- 房間加入／離開的交易與容量檢查由 REST 後端執行；不能把客戶端提供的 user ID 當作權限依據。
+- `supabase/migrations/20261217000100_party_rooms.sql` 因使用另一套 Supabase Auth 身分系統，暫不作為目前 REST API 的部署 migration；未完成身分遷移前不可混用。
+
+此提交只補齊資料庫 schema 與 migration runner，尚未新增語音房 HTTP handlers，也未部署資料庫。後續應依此 schema 實作 REST 端點及交易測試。
