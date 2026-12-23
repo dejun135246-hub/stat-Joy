@@ -55,3 +55,12 @@ npm run dev
 ## 部署狀態
 
 目前只有原始碼與 CI 驗證流程，尚未連接正式 PostgreSQL，也沒有正式 API 網域或部署憑證。不要將此開發服務當成可供真實玩家使用的正式環境。
+
+
+## 語音房資料庫
+
+`003_party_rooms.sql` 將語音房資料表加入**目前 REST API 使用的同一個 PostgreSQL 資料庫**，外鍵直接參照既有 `users`，成員資料參照同一套使用者 ID。密碼雜湊由 API 層使用 Argon2id 產生；資料庫不保存明文密碼。
+
+`npm run migrate` 會依檔名順序套用 `001_identity.sql`、`002_social.sql`、`003_party_rooms.sql`，並以 `schema_migrations` 記錄已套用項目。每次執行使用交易與 advisory lock，避免多個部署程序同時套用 migration。
+
+**重要架構界線：**目前 REST API 自行管理 `users`、`sessions` 並簽發 HS256 JWT；既有 `supabase/migrations/20261217000100_party_rooms.sql` 則依賴 Supabase `auth.users`/`auth.uid()`。兩者身分系統不同，不能對同一套 API 直接混用。現階段正式實作基準改為本資料夾的 PostgreSQL schema；Supabase migration 暫作獨立原型，不應套用到 REST API 資料庫。未完成正式部署及端到端測試前，不代表語音房已可供玩家使用。
