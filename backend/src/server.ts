@@ -536,7 +536,7 @@ app.post('/v1/party-rooms/:roomId/leave', async (request, reply) => {
           [params.data.roomId, successor.user_id],
         );
         await client.query(
-          "UPDATE party_room_members SET role = CASE WHEN user_id = $2 THEN 'host' ELSE 'member' END WHERE room_id = $1",
+          "UPDATE party_room_members SET role = 'host' WHERE room_id = $1 AND user_id = $2",
           [params.data.roomId, successor.user_id],
         );
         transferredTo = successor.user_id;
