@@ -28,5 +28,5 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: TypeScript build
-        run: npm run build
+      - name: TypeScript build and policy tests
+        run: npm test
