@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import pg from 'pg';
 import { z } from 'zod';
+import { selectNextRoomOwner } from './party-room-policy.js';
 
 const { Pool } = pg;
 const env = z.object({
@@ -522,9 +523,28 @@ app.post('/v1/party-rooms/:roomId/leave', async (request, reply) => {
       await client.query('ROLLBACK');
       return roomError(reply, 403, 'forbidden', '你不是此房間成員');
     }
+    let transferredTo: string | null = null;
     if (found.rows[0].owner_id === claims.userId) {
-      await client.query("UPDATE party_rooms SET status = 'closed', updated_at = now() WHERE id = $1", [params.data.roomId]);
-      await client.query('DELETE FROM party_room_members WHERE room_id = $1', [params.data.roomId]);
+      const candidates = await client.query<{ user_id: string; seat_no: number; role: string }>(
+        "SELECT user_id, seat_no, role FROM party_room_members WHERE room_id = $1 AND user_id <> $2 ORDER BY seat_no ASC FOR UPDATE",
+        [params.data.roomId, claims.userId],
+      );
+      const successor = selectNextRoomOwner(candidates.rows);
+      if (successor) {
+        await client.query(
+          'UPDATE party_rooms SET owner_id = $2, updated_at = now() WHERE id = $1',
+          [params.data.roomId, successor.user_id],
+        );
+        await client.query(
+          "UPDATE party_room_members SET role = CASE WHEN user_id = $2 THEN 'host' ELSE 'member' END WHERE room_id = $1",
+          [params.data.roomId, successor.user_id],
+        );
+        transferredTo = successor.user_id;
+        await client.query('DELETE FROM party_room_members WHERE room_id = $1 AND user_id = $2', [params.data.roomId, claims.userId]);
+      } else {
+        await client.query("UPDATE party_rooms SET status = 'closed', updated_at = now() WHERE id = $1", [params.data.roomId]);
+        await client.query('DELETE FROM party_room_members WHERE room_id = $1', [params.data.roomId]);
+      }
     } else {
       await client.query('DELETE FROM party_room_members WHERE room_id = $1 AND user_id = $2', [params.data.roomId, claims.userId]);
     }
@@ -533,7 +553,7 @@ app.post('/v1/party-rooms/:roomId/leave', async (request, reply) => {
       [claims.userId, 'party_room.leave', params.data.roomId],
     );
     await client.query('COMMIT');
-    return { ok: true };
+    return { ok: true, owner_transferred_to: transferredTo };
   } catch (error) {
     await client.query('ROLLBACK');
     request.log.error({ err: error }, 'party room leave failed');
