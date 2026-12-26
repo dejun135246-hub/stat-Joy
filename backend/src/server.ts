@@ -386,6 +386,61 @@ app.get('/v1/party-rooms', async (request, reply) => {
   })), next_cursor: null };
 });
 
+app.get('/v1/party-rooms/:roomId', async (request, reply) => {
+  const claims = await authenticate(request);
+  if (!claims) return roomError(reply, 401, 'authentication_required', '請先登入');
+  const params = roomIdSchema.safeParse(request.params);
+  if (!params.success) return roomError(reply, 400, 'invalid_room', '房間編號不正確');
+
+  const roomResult = await pool.query<{
+    id: string; name: string; owner_id: string; owner_display_name: string;
+    capacity: number; is_public: boolean; status: string; member_count: number;
+  }>(
+    `SELECT r.id, r.name, r.owner_id, p.display_name AS owner_display_name,
+            r.capacity, r.is_public, r.status, COUNT(m.user_id)::int AS member_count
+       FROM party_rooms r
+       JOIN player_profiles p ON p.user_id = r.owner_id
+       LEFT JOIN party_room_members m ON m.room_id = r.id
+      WHERE r.id = $1 AND r.status = 'open'
+      GROUP BY r.id, p.display_name`,
+    [params.data.roomId],
+  );
+  const room = roomResult.rows[0];
+  if (!room) return roomError(reply, 404, 'room_unavailable', '房間不存在或已關閉');
+
+  if (!room.is_public) {
+    const membership = await pool.query(
+      'SELECT 1 FROM party_room_members WHERE room_id = $1 AND user_id = $2',
+      [room.id, claims.userId],
+    );
+    if (!membership.rowCount) {
+      return roomError(reply, 404, 'room_unavailable', '房間不存在或已關閉');
+    }
+  }
+
+  const members = await pool.query<{
+    user_id: string; display_name: string; avatar_url: string | null;
+    seat_no: number; role: string;
+  }>(
+    `SELECT m.user_id, p.display_name, p.avatar_url, m.seat_no, m.role
+       FROM party_room_members m
+       JOIN player_profiles p ON p.user_id = m.user_id
+      WHERE m.room_id = $1
+      ORDER BY m.seat_no ASC`,
+    [room.id],
+  );
+  return {
+    room: {
+      id: room.id, name: room.name,
+      owner: { id: room.owner_id, display_name: room.owner_display_name },
+      member_count: room.member_count, capacity: room.capacity,
+      is_public: room.is_public, status: room.status,
+    },
+    members: members.rows,
+    my_membership: members.rows.find((member) => member.user_id === claims.userId) ?? null,
+  };
+});
+
 app.post('/v1/party-rooms', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request, reply) => {
   const claims = await authenticate(request);
   if (!claims) return roomError(reply, 401, 'authentication_required', '請先登入');
