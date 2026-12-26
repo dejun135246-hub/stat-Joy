@@ -8,3 +8,8 @@ export function selectNextRoomOwner<T extends RoomMemberCandidate>(members: T[])
     .filter((member) => member.role === 'member')
     .sort((a, b) => a.seat_no - b.seat_no)[0] ?? null;
 }
+
+/** Public rooms are readable by authenticated players; private rooms only by members. */
+export function canReadRoomDetails(isPublic: boolean, isMember: boolean): boolean {
+  return isPublic || isMember;
+}
