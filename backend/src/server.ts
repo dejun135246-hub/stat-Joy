@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import pg from 'pg';
 import { z } from 'zod';
-import { selectNextRoomOwner } from './party-room-policy.js';
+import { canReadRoomDetails, selectNextRoomOwner } from './party-room-policy.js';
 
 const { Pool } = pg;
 const env = z.object({
@@ -408,14 +408,12 @@ app.get('/v1/party-rooms/:roomId', async (request, reply) => {
   const room = roomResult.rows[0];
   if (!room) return roomError(reply, 404, 'room_unavailable', '房間不存在或已關閉');
 
-  if (!room.is_public) {
-    const membership = await pool.query(
-      'SELECT 1 FROM party_room_members WHERE room_id = $1 AND user_id = $2',
-      [room.id, claims.userId],
-    );
-    if (!membership.rowCount) {
-      return roomError(reply, 404, 'room_unavailable', '房間不存在或已關閉');
-    }
+  const membership = await pool.query(
+    'SELECT 1 FROM party_room_members WHERE room_id = $1 AND user_id = $2',
+    [room.id, claims.userId],
+  );
+  if (!canReadRoomDetails(room.is_public, membership.rowCount === 1)) {
+    return roomError(reply, 404, 'room_unavailable', '房間不存在或已關閉');
   }
 
   const members = await pool.query<{
