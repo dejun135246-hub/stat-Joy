@@ -102,6 +102,30 @@
 
 取得房間資料及成員名單。只有公開房或已獲授權的房間成員可讀取。私人房資料不得被未授權使用者枚舉。
 
+回應：
+
+```json
+{
+  "room": {
+    "id": "uuid",
+    "name": "週末聊天",
+    "owner": { "id": "uuid", "display_name": "玩家" },
+    "member_count": 2,
+    "capacity": 8,
+    "is_public": false,
+    "status": "open"
+  },
+  "members": [
+    { "user_id": "uuid", "display_name": "玩家", "avatar_url": null, "seat_no": 1, "role": "host" }
+  ],
+  "my_membership": {
+    "user_id": "uuid", "display_name": "玩家", "avatar_url": null, "seat_no": 1, "role": "host"
+  }
+}
+```
+
+未加入的玩家可讀取公開房資料；私人房只允許現有成員讀取。對不存在、已關閉及無權讀取的私人房統一回傳 `room_unavailable`，避免洩漏私人房是否存在。成員名單只包含公開個人資料、席位及房間角色，不包含登入憑證。
+
 ## 錯誤代碼
 
 - `authentication_required`：未登入或 token 無效
