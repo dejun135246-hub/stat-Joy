@@ -2,17 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { selectNextRoomOwner } from '../dist/party-room-policy.js';
 
-test('selects the lowest-numbered ordinary member, not an admin/deputy', () => {
+test('selects seat 3 before seats 7 and 8, excluding privileged roles', () => {
   const members = [
-    { user_id: 'later', seat_no: 8, role: 'member' },
-    { user_id: 'deputy', seat_no: 2, role: 'admin' },
-    { user_id: 'first', seat_no: 3, role: 'member' },
+    { user_id: 'seat-8', seat_no: 8, role: 'member' },
+    { user_id: 'deputy-3', seat_no: 3, role: 'admin' },
+    { user_id: 'seat-7', seat_no: 7, role: 'member' },
+    { user_id: 'seat-3', seat_no: 3, role: 'member' },
+    { user_id: 'ordinary-2', seat_no: 2, role: 'member' },
   ];
-  assert.equal(selectNextRoomOwner(members)?.user_id, 'first');
+  assert.equal(selectNextRoomOwner(members)?.user_id, 'seat-3');
 });
 
-test('returns null when no ordinary members remain', () => {
-  assert.equal(selectNextRoomOwner([{ user_id: 'admin', seat_no: 2, role: 'admin' }]), null);
+test('uses seat 7 when seat 3 is unavailable', () => {
+  const members = [
+    { user_id: 'seat-8', seat_no: 8, role: 'member' },
+    { user_id: 'seat-7', seat_no: 7, role: 'member' },
+  ];
+  assert.equal(selectNextRoomOwner(members)?.user_id, 'seat-7');
+});
+
+test('uses seat 8 when it is the only eligible ordinary mic seat', () => {
+  assert.equal(selectNextRoomOwner([
+    { user_id: 'seat-8', seat_no: 8, role: 'member' },
+    { user_id: 'ordinary-2', seat_no: 2, role: 'member' },
+    { user_id: 'deputy-3', seat_no: 3, role: 'admin' },
+  ])?.user_id, 'seat-8');
+});
+
+test('returns null when no eligible ordinary mic seat remains', () => {
+  assert.equal(selectNextRoomOwner([
+    { user_id: 'ordinary-2', seat_no: 2, role: 'member' },
+    { user_id: 'admin-7', seat_no: 7, role: 'admin' },
+  ]), null);
 });
 
 test('allows authenticated users to read public room details', async () => {
