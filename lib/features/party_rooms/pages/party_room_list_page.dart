@@ -54,6 +54,11 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
         title: const Text('語音房大廳'),
         actions: [
           IconButton(
+            tooltip: '建立房間',
+            onPressed: service == null ? null : _createRoom,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+          ),
+          IconButton(
             tooltip: '重新整理',
             onPressed: service == null || _loading ? null : _loadRooms,
             icon: const Icon(Icons.refresh_rounded),
@@ -72,6 +77,118 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
               child: _buildRoomContent(),
             ),
     );
+  }
+
+  Future<void> _createRoom() async {
+    final service = widget.service;
+    if (service == null) return;
+    final nameController = TextEditingController();
+    final passwordController = TextEditingController();
+    var isPublic = true;
+    var capacity = 8;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('建立語音房'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: nameController, maxLength: 40,
+                decoration: const InputDecoration(labelText: '房間名稱')),
+              DropdownButtonFormField<int>(
+                value: capacity,
+                decoration: const InputDecoration(labelText: '房間人數'),
+                items: [4, 8, 12].map((value) => DropdownMenuItem(
+                  value: value, child: Text('$value 人'))).toList(),
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => capacity = value);
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero, title: const Text('公開房間'),
+                value: isPublic,
+                onChanged: (value) => setDialogState(() => isPublic = value),
+              ),
+              if (!isPublic)
+                TextField(controller: passwordController, obscureText: true,
+                  maxLength: 128,
+                  decoration: const InputDecoration(labelText: '房間密碼（至少 4 碼）')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('建立')),
+          ],
+        ),
+      ),
+    );
+    if (result != true || !mounted) {
+      nameController.dispose();
+      passwordController.dispose();
+      return;
+    }
+    try {
+      await service.createRoom(
+        name: nameController.text, capacity: capacity, isPublic: isPublic,
+        password: isPublic ? null : passwordController.text,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('房間已建立，你已成為房主。')));
+        await _loadRooms();
+      }
+    } on PartyRoomFailure catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)));
+    } finally {
+      nameController.dispose();
+      passwordController.dispose();
+    }
+  }
+
+  Future<void> _joinRoom(PartyRoom room) async {
+    final service = widget.service;
+    if (service == null) return;
+    String? password;
+    if (!room.isPublic) {
+      final controller = TextEditingController();
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('輸入房間密碼'),
+          content: TextField(controller: controller, obscureText: true,
+            decoration: const InputDecoration(labelText: '房間密碼')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('加入')),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) {
+        controller.dispose();
+        return;
+      }
+      password = controller.text;
+      controller.dispose();
+    }
+    setState(() => _loading = true);
+    try {
+      final membership = await service.joinRoom(roomId: room.id, password: password);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已加入房間，席位 ${membership.seatNumber}。')));
+        await _loadRooms();
+      }
+    } on PartyRoomFailure catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Widget _buildRoomContent() {
@@ -137,7 +254,10 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
               '${room.ownerDisplayName ?? '房主'} · '
               '${room.memberCount}/${room.capacity} 人',
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
+            trailing: FilledButton(
+              onPressed: _loading ? null : () => _joinRoom(room),
+              child: const Text('加入'),
+            ),
           ),
         );
       },
