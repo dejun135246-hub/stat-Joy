@@ -17,6 +17,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('尚未連接正式伺服器'), findsOneWidget);
     expect(find.textContaining('不會顯示假房間'), findsOneWidget);
+    final createRoomButton = tester.widget<IconButton>(
+      find.byTooltip('建立房間'),
+    );
+    expect(createRoomButton.onPressed, isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
