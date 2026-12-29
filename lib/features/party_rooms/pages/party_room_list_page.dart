@@ -29,7 +29,9 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
 
   Future<void> _loadRooms() async {
     final service = widget.service;
-    if (service == null) return;
+    if (service == null) {
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -96,7 +98,7 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
               TextField(controller: nameController, maxLength: 40,
                 decoration: const InputDecoration(labelText: '房間名稱')),
               DropdownButtonFormField<int>(
-                value: capacity,
+                initialValue: capacity,
                 decoration: const InputDecoration(labelText: '房間人數'),
                 items: [4, 8, 12].map((value) => DropdownMenuItem(
                   value: value, child: Text('$value 人'))).toList(),
