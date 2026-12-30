@@ -142,8 +142,11 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
         await _loadRooms();
       }
     } on PartyRoomFailure catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
     } finally {
       nameController.dispose();
       passwordController.dispose();
@@ -186,8 +189,11 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
         await _loadRooms();
       }
     } on PartyRoomFailure catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
