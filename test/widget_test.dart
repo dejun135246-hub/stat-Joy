@@ -20,7 +20,10 @@ void main() {
     expect(find.text('尚未連接正式伺服器'), findsOneWidget);
     expect(find.textContaining('不會顯示假房間'), findsOneWidget);
     final createRoomButton = tester.widget<IconButton>(
-      find.byTooltip('建立房間'),
+      find.descendant(
+        of: find.byTooltip('建立房間'),
+        matching: find.byType(IconButton),
+      ),
     );
     expect(createRoomButton.onPressed, isNull);
     await tester.pageBack();
