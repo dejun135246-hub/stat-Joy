@@ -86,3 +86,86 @@ class PartyRoomMembership {
     );
   }
 }
+
+
+/// Full room snapshot returned after opening a room.
+class PartyRoomDetails {
+  const PartyRoomDetails({
+    required this.room,
+    required this.members,
+    this.myMembership,
+  });
+
+  final PartyRoom room;
+  final List<PartyRoomMember> members;
+  final PartyRoomMembership? myMembership;
+
+  factory PartyRoomDetails.fromJson(Map<String, dynamic> json) {
+    final roomJson = json['room'];
+    final membersJson = json['members'];
+    final membershipJson = json['my_membership'];
+    if (roomJson is! Map<String, dynamic> || membersJson is! List) {
+      throw const FormatException('房間詳細資料格式不正確');
+    }
+
+    final membership = membershipJson == null
+        ? null
+        : membershipJson is Map<String, dynamic>
+            ? PartyRoomMembership(
+                roomId: roomJson['id'] as String,
+                seatNumber: membershipJson['seat_no'] as int,
+                role: membershipJson['role'] as String,
+              )
+            : throw const FormatException('玩家席位資料格式不正確');
+
+    return PartyRoomDetails(
+      room: PartyRoom.fromJson(roomJson),
+      members: membersJson.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('房間成員資料格式不正確');
+        }
+        return PartyRoomMember.fromJson(item);
+      }).toList(growable: false),
+      myMembership: membership,
+    );
+  }
+}
+
+/// A member currently occupying a room seat.
+class PartyRoomMember {
+  const PartyRoomMember({
+    required this.userId,
+    required this.displayName,
+    required this.seatNumber,
+    required this.role,
+    this.avatarUrl,
+  });
+
+  final String userId;
+  final String displayName;
+  final int seatNumber;
+  final String role;
+  final String? avatarUrl;
+
+  factory PartyRoomMember.fromJson(Map<String, dynamic> json) {
+    final userId = json['user_id'];
+    final displayName = json['display_name'];
+    final seatNumber = json['seat_no'];
+    final role = json['role'];
+    if (userId is! String ||
+        displayName is! String ||
+        seatNumber is! int ||
+        role is! String) {
+      throw const FormatException('房間成員資料缺少必要欄位');
+    }
+    return PartyRoomMember(
+      userId: userId,
+      displayName: displayName,
+      seatNumber: seatNumber,
+      role: role,
+      avatarUrl: json['avatar_url'] is String
+          ? json['avatar_url'] as String
+          : null,
+    );
+  }
+}
