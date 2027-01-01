@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/party_room.dart';
 import '../services/party_room_service.dart';
+import 'party_room_page.dart';
 
 class PartyRoomListPage extends StatefulWidget {
   const PartyRoomListPage({required this.service, super.key});
@@ -132,14 +133,12 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
       return;
     }
     try {
-      await service.createRoom(
+      final membership = await service.createRoom(
         name: nameController.text, capacity: capacity, isPublic: isPublic,
         password: isPublic ? null : passwordController.text,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('房間已建立，你已成為房主。')));
-        await _loadRooms();
+        await _openRoom(membership.roomId);
       }
     } on PartyRoomFailure catch (error) {
       if (mounted) {
@@ -184,9 +183,7 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
     try {
       final membership = await service.joinRoom(roomId: room.id, password: password);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已加入房間，席位 ${membership.seatNumber}。')));
-        await _loadRooms();
+        await _openRoom(membership.roomId);
       }
     } on PartyRoomFailure catch (error) {
       if (mounted) {
@@ -197,6 +194,17 @@ class _PartyRoomListPageState extends State<PartyRoomListPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _openRoom(String roomId) async {
+    final service = widget.service;
+    if (service == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PartyRoomPage(service: service, roomId: roomId),
+      ),
+    );
+    if (mounted) await _loadRooms();
   }
 
   Widget _buildRoomContent() {
