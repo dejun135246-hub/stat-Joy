@@ -41,6 +41,26 @@ class PartyRoomService {
     }
   }
 
+  Future<PartyRoomDetails> getRoom(String roomId) async {
+    if (roomId.trim().isEmpty) {
+      throw const PartyRoomFailure('找不到指定的房間。');
+    }
+    final token = await _requireToken();
+    final data = await _request(
+      () => _apiClient.get(
+        '/v1/party-rooms/${Uri.encodeComponent(roomId)}',
+        accessToken: token,
+      ),
+    );
+    try {
+      return PartyRoomDetails.fromJson(data);
+    } on FormatException {
+      throw const PartyRoomFailure('房間詳細資料格式不正確。');
+    } on TypeError {
+      throw const PartyRoomFailure('房間詳細資料格式不正確。');
+    }
+  }
+
   Future<PartyRoomMembership> createRoom({
     required String name,
     required int capacity,
