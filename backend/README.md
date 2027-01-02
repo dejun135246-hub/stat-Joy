@@ -64,3 +64,24 @@ npm run dev
 `npm run migrate` 會依檔名順序套用 `001_identity.sql`、`002_social.sql`、`003_party_rooms.sql`，並以 `schema_migrations` 記錄已套用項目。每次執行使用交易與 advisory lock，避免多個部署程序同時套用 migration。
 
 **重要架構界線：**目前 REST API 自行管理 `users`、`sessions` 並簽發 HS256 JWT；既有 `supabase/migrations/20261217000100_party_rooms.sql` 則依賴 Supabase `auth.users`/`auth.uid()`。兩者身分系統不同，不能對同一套 API 直接混用。現階段正式實作基準改為本資料夾的 PostgreSQL schema；Supabase migration 暫作獨立原型，不應套用到 REST API 資料庫。未完成正式部署及端到端測試前，不代表語音房已可供玩家使用。
+
+
+## 語音房 API（目前實作）
+
+所有語音房路由都要求有效的 REST API Bearer access token：
+
+- `GET /v1/party-rooms?limit=20` — 列出公開且開放中的房間。
+- `POST /v1/party-rooms` — 建立房間；JSON 欄位為 `name`、`capacity`、`is_public`、`password`。成功回傳 `room`、`my_seat`、`my_role`。
+- `POST /v1/party-rooms/:roomId/join` — 加入房間；私人房需傳 `password`。成功回傳 `room_id`、`seat_no`、`role`。
+- `GET /v1/party-rooms/:roomId` — 取得房間、成員及目前玩家席位。私人房只允許已加入成員讀取。
+- `POST /v1/party-rooms/:roomId/leave` — 離開房間；成功回傳 `{ "ok": true }`。
+
+這些端點目前是 REST 請求／回應，不提供即時事件推送或語音媒體傳輸。成員列表不會自動即時更新；App 目前只能手動重新整理。
+
+## 身分與資料庫架構決策
+
+**唯一正式後端基準：自建 REST API + PostgreSQL。** App 的註冊、登入、session、JWT、玩家資料與語音房資料都使用這一套資料庫及使用者 ID。語音房 migration `003_party_rooms.sql` 外鍵參照同一套 `users`，不可改成 Supabase Auth ID。
+
+Supabase 專案中曾建立的 `auth.users` / `auth.uid()` 語音房 SQL 是早期獨立原型，不是目前 REST API 的 migration，也不應部署到 REST API 的 PostgreSQL。除非日後明確決定遷移整個身分系統，否則不可讓 App 同時持有兩套互不相通的使用者 ID 或 token。
+
+LiveKit／WebRTC SFU 媒體連線仍未整合。未來應由已驗證的 REST API 產生短效、房間範圍受限的 LiveKit token；LiveKit API secret 只能放在伺服器環境變數，絕不能放進 Flutter App。正式環境需要獨立部署 PostgreSQL、REST API 與 SFU 服務，並以 HTTPS/WSS 連線。
